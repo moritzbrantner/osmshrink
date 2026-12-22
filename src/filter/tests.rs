@@ -819,6 +819,47 @@ fn relation_with_hole_assigns_inner_ring() {
 }
 
 #[test]
+fn hole_touching_its_outer_ring_stays_with_that_ring() {
+    // Way 12 starts at node 3, which it shares with its outer ring (way 11) and with the
+    // smaller neighbouring outer ring (way 10).
+    let objects = vec![
+        node(1, 0.0, 0.0, osm_tags(&[])),
+        node(2, 4.0, 0.0, osm_tags(&[])),
+        node(3, 4.0, 2.0, osm_tags(&[])),
+        node(4, 4.0, 4.0, osm_tags(&[])),
+        node(5, 0.0, 4.0, osm_tags(&[])),
+        node(6, 5.0, 2.0, osm_tags(&[])),
+        node(7, 5.0, 3.0, osm_tags(&[])),
+        node(8, 4.0, 3.0, osm_tags(&[])),
+        node(9, 3.0, 3.0, osm_tags(&[])),
+        node(10, 2.0, 2.0, osm_tags(&[])),
+        node(11, 3.0, 1.0, osm_tags(&[])),
+        way(10, &[3, 6, 7, 8, 3], osm_tags(&[])),
+        way(11, &[1, 2, 3, 4, 5, 1], osm_tags(&[])),
+        way(12, &[3, 9, 10, 11, 3], osm_tags(&[])),
+        relation(
+            20,
+            vec![
+                (WayId(10).into(), "outer"),
+                (WayId(11).into(), "outer"),
+                (WayId(12).into(), "inner"),
+            ],
+            osm_tags(&[("type", "multipolygon")]),
+        ),
+    ];
+
+    let (features, report) =
+        filter_constructed_objects(&objects, spec(vec![ElementType::Relation], None)).unwrap();
+
+    assert_eq!(report.relations_skipped_invalid_rings, 0);
+    let Geometry::MultiPolygon { coordinates } = &features[0].geometry else {
+        panic!("expected multipolygon");
+    };
+    let rings: Vec<_> = coordinates.iter().map(Vec::len).collect();
+    assert_eq!(rings, [1, 2]);
+}
+
+#[test]
 fn non_area_relation_is_counted_and_skipped() {
     let objects = vec![relation(
         20,
