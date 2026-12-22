@@ -1,11 +1,13 @@
 //! Filters OSM PBF extracts into features.
 //!
+//! - `blocks`: reading data blocks from a PBF file
 //! - `pipeline`: the read passes over the input and per-element processing
 //! - `compiled`: compiled filter rules and tag matching
 //! - `relation`: area-relation assembly from member ways
 //! - `sink`: where matched features are written
 //! - `options`: run options and reports
 
+mod blocks;
 mod compiled;
 mod options;
 mod pipeline;

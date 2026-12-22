@@ -402,6 +402,109 @@ fn collect_pbf_bytes_reports_corrupt_input_as_pbf_error() {
 
 #[cfg(feature = "cli")]
 #[test]
+fn truncated_input_is_a_pbf_error() {
+    let bytes = synthetic_pbf_bytes();
+    // Inside the length prefix, the blob header and the blob.
+    for length in [2, 9, bytes.len() / 2, bytes.len() - 1] {
+        let error = collect_pbf_bytes(CollectBytesOptions {
+            input: &bytes[..length],
+            spec: spec(vec![ElementType::Node, ElementType::Way], None),
+            index_options: memory_index_options(),
+        })
+        .unwrap_err();
+        assert!(
+            matches!(error, OsmshrinkError::Pbf { .. }),
+            "{length}: {error}"
+        );
+    }
+}
+
+#[cfg(feature = "cli")]
+#[test]
+fn ways_are_read_from_whichever_blocks_hold_them() {
+    fn block(group: osmformat::PrimitiveGroup) -> Vec<u8> {
+        let mut strings = osmformat::StringTable::new();
+        strings.s.push(Vec::new());
+        let mut block = osmformat::PrimitiveBlock::new();
+        block.stringtable = protobuf::MessageField::some(strings);
+        block.primitivegroup.push(group);
+        block.write_to_bytes().unwrap()
+    }
+    fn nodes(first_id: i64) -> Vec<u8> {
+        let mut nodes = osmformat::DenseNodes::new();
+        nodes.id = vec![first_id, 1];
+        nodes.lat = vec![480_000_000, 1_000];
+        nodes.lon = vec![80_000_000, 1_000];
+        let mut group = osmformat::PrimitiveGroup::new();
+        group.dense = protobuf::MessageField::some(nodes);
+        block(group)
+    }
+    fn way(id: i64, first_node: i64) -> Vec<u8> {
+        let mut way = osmformat::Way::new();
+        way.set_id(id);
+        way.refs = vec![first_node, 1];
+        let mut group = osmformat::PrimitiveGroup::new();
+        group.ways.push(way);
+        block(group)
+    }
+    let mut bytes = Vec::new();
+    for (kind, payload) in [
+        ("OSMHeader", Vec::new()),
+        ("OSMData", way(1, 10)),
+        ("OSMData", nodes(10)),
+        ("OSMData", nodes(20)),
+        ("OSMData", way(2, 20)),
+    ] {
+        write_raw_blob(&mut bytes, kind, payload);
+    }
+
+    let collected = collect_pbf_bytes(CollectBytesOptions {
+        input: &bytes,
+        spec: spec(vec![ElementType::Way], None),
+        index_options: memory_index_options(),
+    })
+    .unwrap();
+
+    let ids: Vec<_> = collected.features.iter().map(|way| way.id).collect();
+    assert_eq!(ids, [1, 2]);
+}
+
+/// Owner decision on #30: objects the spec does not ask for are not decoded, so corruption in
+/// them goes unnoticed.
+#[cfg(feature = "cli")]
+#[test]
+fn malformed_ways_do_not_affect_a_node_only_spec() {
+    let mut strings = osmformat::StringTable::new();
+    strings.s.push(Vec::new());
+    let mut nodes = osmformat::DenseNodes::new();
+    nodes.id = vec![1];
+    nodes.lat = vec![480_000_000];
+    nodes.lon = vec![80_000_000];
+    let mut way = osmformat::Way::new();
+    way.set_id(10);
+    way.keys = vec![99];
+    way.vals = vec![99];
+    let mut group = osmformat::PrimitiveGroup::new();
+    group.dense = protobuf::MessageField::some(nodes);
+    group.ways.push(way);
+    let mut block = osmformat::PrimitiveBlock::new();
+    block.stringtable = protobuf::MessageField::some(strings);
+    block.primitivegroup.push(group);
+    let mut bytes = Vec::new();
+    write_raw_blob(&mut bytes, "OSMData", block.write_to_bytes().unwrap());
+
+    let collected = collect_pbf_bytes(CollectBytesOptions {
+        input: &bytes,
+        spec: spec(vec![ElementType::Node], None),
+        index_options: memory_index_options(),
+    })
+    .unwrap();
+
+    assert_eq!(collected.features.len(), 1);
+}
+
+#[cfg(feature = "cli")]
+#[test]
 fn collect_pbf_bytes_matches_path_collection() {
     let bytes = synthetic_pbf_bytes();
     let file = tempfile::NamedTempFile::with_suffix(".osm.pbf").unwrap();

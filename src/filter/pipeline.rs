@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::{Cursor, Read};
 use std::path::PathBuf;
 
-use osmpbfreader::{NodeId, OsmObj, OsmPbfReader, Relation, Tags, Way, WayId};
+use osmpbfreader::{NodeId, Relation, Tags, Way, WayId, groups};
 use tracing::warn;
 
 use crate::error::{OsmshrinkError, Result};
@@ -19,6 +19,7 @@ use crate::spec::FilterSpec;
 #[cfg(feature = "cli")]
 use crate::spec::OutputFormat;
 
+use super::blocks::DataBlocks;
 use super::compiled::CompiledFilter;
 use super::options::{CollectBytesOptions, CollectedFeatures, FilterReport};
 #[cfg(feature = "cli")]
@@ -155,7 +156,7 @@ where
     let mut candidates = Vec::new();
     let mut required_way_ids = HashSet::new();
 
-    process_first_pass_from_reader(
+    let blocks_with_ways = process_first_pass_from_reader(
         &input,
         open_reader()?,
         compiled,
@@ -171,6 +172,7 @@ where
         process_ways_from_reader(
             &input,
             open_reader()?,
+            &blocks_with_ways,
             compiled,
             node_index
                 .as_ref()
@@ -198,6 +200,7 @@ where
     Ok(())
 }
 
+/// Returns which data blocks contain ways, in file order; the way pass skips the others.
 fn process_first_pass_from_reader<R: Read>(
     input: &std::path::Path,
     reader: R,
@@ -207,19 +210,25 @@ fn process_first_pass_from_reader<R: Read>(
     candidates: &mut Vec<CandidateRelation>,
     required_way_ids: &mut HashSet<WayId>,
     report: &mut FilterReport,
-) -> Result<()> {
-    let mut reader = OsmPbfReader::new(reader);
+) -> Result<Vec<bool>> {
     let mut node_batch = Vec::with_capacity(NODE_INDEX_BATCH_SIZE);
     let mut node_features = Vec::new();
+    let mut blocks_with_ways = Vec::new();
     let should_index_nodes = node_index.is_some();
 
-    for object in reader.iter() {
-        let object = object.map_err(|source| OsmshrinkError::Pbf {
+    for block in DataBlocks::all(reader) {
+        let block = block.map_err(|source| OsmshrinkError::Pbf {
             path: input.to_path_buf(),
             source,
         })?;
-        match object {
-            OsmObj::Node(node) => {
+        blocks_with_ways.push(
+            block
+                .primitivegroup
+                .iter()
+                .any(|group| !group.ways.is_empty()),
+        );
+        for group in &block.primitivegroup {
+            for node in groups::nodes(group, &block) {
                 process_node(
                     node.id,
                     StoredCoordinate::new(node.decimicro_lon, node.decimicro_lat),
@@ -245,10 +254,11 @@ fn process_first_pass_from_reader<R: Read>(
                     flush_node_features(&mut node_features, sink)?;
                 }
             }
-            OsmObj::Relation(relation) if compiled.includes_type(ElementType::Relation) => {
-                collect_relation(relation, compiled, candidates, required_way_ids, report);
+            if compiled.includes_type(ElementType::Relation) {
+                for relation in groups::relations(group, &block) {
+                    collect_relation(relation, compiled, candidates, required_way_ids, report);
+                }
             }
-            _ => {}
         }
     }
 
@@ -256,7 +266,7 @@ fn process_first_pass_from_reader<R: Read>(
         flush_indexed_node_batch(&mut **index, &mut node_batch, &mut node_features, sink)?;
     }
     flush_node_features(&mut node_features, sink)?;
-    Ok(())
+    Ok(blocks_with_ways)
 }
 
 fn flush_indexed_node_batch(
@@ -348,6 +358,7 @@ fn process_node(
 fn process_ways_from_reader<R: Read>(
     input: &std::path::Path,
     reader: R,
+    blocks_with_ways: &[bool],
     compiled: &CompiledFilter,
     node_index: &dyn NodeIndex,
     required_way_ids: &HashSet<WayId>,
@@ -355,22 +366,26 @@ fn process_ways_from_reader<R: Read>(
     sink: &mut dyn FeatureSink,
     report: &mut FilterReport,
 ) -> Result<()> {
-    // Only ways are needed here, and the first pass already decoded every other object.
-    let mut reader = OsmPbfReader::new(reader);
-    for way in reader.iter_ways() {
-        let way = way.map_err(|source| OsmshrinkError::Pbf {
+    for block in DataBlocks::only(reader, blocks_with_ways) {
+        let block = block.map_err(|source| OsmshrinkError::Pbf {
             path: input.to_path_buf(),
             source,
         })?;
-        process_way(
-            &way,
-            compiled,
-            node_index,
-            required_way_ids,
-            relation_way_geometries,
-            sink,
-            report,
-        )?;
+        for way in block
+            .primitivegroup
+            .iter()
+            .flat_map(|group| groups::ways(group, &block))
+        {
+            process_way(
+                &way,
+                compiled,
+                node_index,
+                required_way_ids,
+                relation_way_geometries,
+                sink,
+                report,
+            )?;
+        }
     }
     Ok(())
 }
