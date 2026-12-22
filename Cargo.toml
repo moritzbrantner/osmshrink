@@ -14,6 +14,7 @@ geojson = "1"
 geozero = { version = "0.15.1", default-features = false, features = ["with-geojson"], optional = true }
 indicatif = { version = "0.18", optional = true }
 osmpbfreader = "0.19"
+protobuf = "3.7.2"
 redb = { version = "4.1", optional = true }
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"], optional = true }
@@ -52,7 +53,6 @@ required-features = ["cli"]
 
 [dev-dependencies]
 criterion = "=0.8.2"
-protobuf = "=3.7.2"
 
 [[bench]]
 name = "filter"

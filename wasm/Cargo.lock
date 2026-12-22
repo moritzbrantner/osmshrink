@@ -478,6 +478,7 @@ version = "0.1.0"
 dependencies = [
  "geojson",
  "osmpbfreader",
+ "protobuf",
  "regex",
  "serde",
  "serde_json",
