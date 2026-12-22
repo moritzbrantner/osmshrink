@@ -80,15 +80,12 @@ pub(super) fn assemble_relation(
         outer_rings.into_iter().map(|outer| vec![outer]).collect();
 
     for inner in inner_rings {
-        let Some(point) = inner.first().copied() else {
-            return RelationAssemblyResult::InvalidRings;
-        };
         let Some((target_index, _)) = polygons
             .iter()
             .enumerate()
             .filter_map(|(index, polygon)| {
                 let outer = &polygon[0];
-                if point_in_ring(point, outer) {
+                if ring_contains_ring(outer, &inner) {
                     Some((index, ring_area(outer).abs()))
                 } else {
                     None
@@ -105,6 +102,35 @@ pub(super) fn assemble_relation(
         Some(geometry) => RelationAssemblyResult::Geometry(geometry),
         None => RelationAssemblyResult::InvalidRings,
     }
+}
+
+/// Whether `inner` lies inside `outer`. Rings of one relation do not cross but may touch, so the
+/// first position off the outer boundary decides; edge midpoints stand in when every node of
+/// `inner` lies on it.
+fn ring_contains_ring(outer: &[Coordinate], inner: &[Coordinate]) -> bool {
+    let midpoints = inner.windows(2).map(|edge| {
+        Coordinate::new(
+            (edge[0].lon + edge[1].lon) / 2.0,
+            (edge[0].lat + edge[1].lat) / 2.0,
+        )
+    });
+    inner
+        .iter()
+        .copied()
+        .chain(midpoints)
+        .find(|point| !on_ring_boundary(*point, outer))
+        .is_some_and(|point| point_in_ring(point, outer))
+}
+
+fn on_ring_boundary(point: Coordinate, ring: &[Coordinate]) -> bool {
+    ring.windows(2).any(|edge| {
+        let [a, b] = [edge[0], edge[1]];
+        point.lon >= a.lon.min(b.lon)
+            && point.lon <= a.lon.max(b.lon)
+            && point.lat >= a.lat.min(b.lat)
+            && point.lat <= a.lat.max(b.lat)
+            && (b.lon - a.lon) * (point.lat - a.lat) == (b.lat - a.lat) * (point.lon - a.lon)
+    })
 }
 
 fn stitch_rings(mut segments: Vec<&[Coordinate]>) -> Option<Vec<Vec<Coordinate>>> {
