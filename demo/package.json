@@ -9,7 +9,7 @@
     "dev:wasm": "bun run build:wasm && vite --host 127.0.0.1",
     "build": "bun run build:wasm && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "e2e:server": "bun run build:wasm && vite --host 127.0.0.1 --port 4173",
+    "e2e:server": "bun run build:wasm && vite --host 127.0.0.1 --port ${E2E_PORT:-4173} --strictPort",
     "test:e2e": "playwright test"
   },
   "dependencies": {
