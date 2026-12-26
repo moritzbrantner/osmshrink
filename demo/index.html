@@ -3,10 +3,45 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>osmshrink React Leaflet demo</title>
+    <title>osmshrink: filter OpenStreetMap extracts in the browser</title>
+    <meta name="description" content="Cut an OpenStreetMap extract down to the features you need. Explore a sample on the map, or filter your own .osm.pbf file in the browser and save it as GeoJSON or JSON.">
+    <meta name="theme-color" content="#0f766e">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="canonical" href="https://moritzbrantner.github.io/osmshrink/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="osmshrink">
+    <meta property="og:title" content="osmshrink: filter OpenStreetMap extracts in the browser">
+    <meta property="og:description" content="Explore a sample on the map, or filter your own .osm.pbf file and save it as GeoJSON or JSON.">
+    <meta property="og:url" content="https://moritzbrantner.github.io/osmshrink/">
+    <meta property="og:image" content="https://moritzbrantner.github.io/osmshrink/social-preview.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="osmshrink showing schools, parks and roads of Saarbrücken as coloured layers on a map">
+    <meta name="twitter:card" content="summary_large_image">
+    <style>
+      .shell { max-width: 34rem; margin: 0 auto; padding: 24px 18px; font: 16px/1.5 system-ui, sans-serif; color: #18212f; }
+      .shell p { margin: 12px 0; }
+    </style>
+    <script>
+      // The page script replaces this text. If it cannot load, say so instead of waiting forever.
+      window.addEventListener("error", function (event) {
+        var status = document.getElementById("shell-status");
+        if (status && (event.target === window || event.target.tagName === "SCRIPT")) {
+          status.textContent = "The page could not start. Check your connection and reload. An up-to-date browser is needed.";
+        }
+      }, true);
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="shell">
+        <h1>osmshrink</h1>
+        <p>Cuts an OpenStreetMap download down to the features you need and saves them as GeoJSON or JSON.</p>
+        <p id="shell-status" role="status">Loading the map.</p>
+        <noscript><p>The map needs JavaScript. The command-line tool works without it.</p></noscript>
+        <p><a href="https://github.com/moritzbrantner/osmshrink">Source and install steps on GitHub</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
