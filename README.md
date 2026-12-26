@@ -256,10 +256,12 @@ properties. If `tags` is included, OSM tags are copied to properties.
 
 ## Interactive Demo
 
+The demo runs at <https://moritzbrantner.github.io/osmshrink/>.
+
 The React and Leaflet demo in `demo/` loads `.json`, `.ndjson`, and `.geojson`
-output files from disk, applies type and tag filters, and groups matching
-features into toggleable map layers. Its default sample is generated from the
-Saarland Geofabrik PBF with `examples/saarland_demo.json`.
+output files from disk, applies type and tag filters, groups matching features
+into toggleable map layers, and saves the features shown. Its default sample is
+generated from the Saarland Geofabrik PBF with `examples/saarland_demo.json`.
 
 ```bash
 cd demo
@@ -276,8 +278,8 @@ remote PBF URLs.
 Browser conversion always uses a memory node index. In wasm builds,
 `processing.index.mode = "auto"` stays in memory and `"disk"` is rejected because
 browser runtimes do not provide the native disk-backed index used by the CLI.
-The demo warns before processing files above 100 MiB and requires explicit
-confirmation for large uploads.
+The demo asks for confirmation before converting files above 100 MiB and refuses
+files above 1 GiB, which need the CLI.
 
 Wasm demo requirements:
 
